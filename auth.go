@@ -189,7 +189,7 @@ func (a *authorizer) AddAuthenticator(key string, fn AuthFactory) {
 // factory picks all valid Authenticators based on Www-Authenticate headers
 func (a *authorizer) factory(c *http.Client, rs *http.Response, path string) (auth Authenticator, err error) {
 	headers := rs.Header.Values("Www-Authenticate")
-	if len(headers) > 0 {
+	if len(headers) > 0 && rs.StatusCode/100 != 2 {
 		auths := make([]Authenticator, 0)
 		for _, f := range a.factories {
 			for _, header := range headers {
@@ -257,6 +257,10 @@ func (s *authShim) Verify(c *http.Client, rs *http.Response, path string) (redo 
 		if auth, aerr := s.factory(c, rs, path); aerr == nil {
 			s.auth.Close()
 			s.auth = auth
+			if _, ok := auth.(*noAuth); ok {
+				// nullAuth blocks redirects until we know whether the server requires authentication.
+				return rs.StatusCode/100 == 3 && rs.Header.Get("Location") != "", nil
+			}
 			return true, nil
 		} else {
 			return false, aerr
